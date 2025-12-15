@@ -1,3 +1,5 @@
+// ABOUTME: Implements playerbot configuration loading from playerbots.conf.
+// ABOUTME: Provides accessors and defaults for AiPlayerbot tuning values.
 /*
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
  * and/or modify it under version 3 of the License, or (at your option), any later version.
@@ -123,6 +125,11 @@ bool PlayerbotAIConfig::Initialize()
     incrementalGearInit = sConfigMgr->GetOption<bool>("AiPlayerbot.IncrementalGearInit", true);
     randomGearQualityLimit = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomGearQualityLimit", 3);
     randomGearScoreLimit = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomGearScoreLimit", 0);
+    xpUpgradeEnabled = sConfigMgr->GetOption<bool>("AiPlayerbot.XpUpgradeEnabled", false);
+    xpUpgradeChunk = sConfigMgr->GetOption<uint32>("AiPlayerbot.XpUpgradeChunk", 7000);
+    vendorSeedEnabled = sConfigMgr->GetOption<bool>("AiPlayerbot.VendorSeedEnabled", true);
+    progressionState = sConfigMgr->GetOption<uint8>("AiPlayerbot.ProgressionState", 0);
+    biSWeeksAtEndgame = sConfigMgr->GetOption<uint32>("AiPlayerbot.BiSWeeksAtEndgame", 0);
 
     randomBotMinLevelChance = sConfigMgr->GetOption<float>("AiPlayerbot.RandomBotMinLevelChance", 0.1f);
     randomBotMaxLevelChance = sConfigMgr->GetOption<float>("AiPlayerbot.RandomBotMaxLevelChance", 0.1f);
@@ -344,8 +351,9 @@ bool PlayerbotAIConfig::Initialize()
     summonAtInnkeepersEnabled = sConfigMgr->GetOption<bool>("AiPlayerbot.SummonAtInnkeepersEnabled", true);
     randomBotMinLevel = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomBotMinLevel", 1);
     randomBotMaxLevel = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomBotMaxLevel", 80);
-    if (randomBotMaxLevel > sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL))
-        randomBotMaxLevel = sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL);
+    uint32 maxPlayerLevel = sConfigMgr->GetOption<uint32>("MaxPlayerLevel", DEFAULT_MAX_LEVEL);
+    if (randomBotMaxLevel > maxPlayerLevel)
+        randomBotMaxLevel = maxPlayerLevel;
     randomBotLoginAtStartup = sConfigMgr->GetOption<bool>("AiPlayerbot.RandomBotLoginAtStartup", true);
     randomBotTeleLowerLevel = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomBotTeleLowerLevel", 1);
     randomBotTeleHigherLevel = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomBotTeleHigherLevel", 3);
@@ -625,6 +633,7 @@ bool PlayerbotAIConfig::Initialize()
     autoTeleportForLevel = sConfigMgr->GetOption<bool>("AiPlayerbot.AutoTeleportForLevel", false);
     autoDoQuests = sConfigMgr->GetOption<bool>("AiPlayerbot.AutoDoQuests", true);
     enableNewRpgStrategy = sConfigMgr->GetOption<bool>("AiPlayerbot.EnableNewRpgStrategy", true);
+    bool skipInitialSetup = sConfigMgr->GetOption<bool>("AiPlayerbot.SkipInitialSetup", false);
 
     RpgStatusProbWeight[RPG_WANDER_RANDOM] = sConfigMgr->GetOption<int32>("AiPlayerbot.RpgStatusProbWeight.WanderRandom", 15);
     RpgStatusProbWeight[RPG_WANDER_NPC] = sConfigMgr->GetOption<int32>("AiPlayerbot.RpgStatusProbWeight.WanderNpc", 20);
@@ -646,6 +655,11 @@ bool PlayerbotAIConfig::Initialize()
     randomBotArenaTeamMinRating = sConfigMgr->GetOption<int32>("AiPlayerbot.RandomBotArenaTeamMinRating", 1000);
 
     selfBotLevel = sConfigMgr->GetOption<int32>("AiPlayerbot.SelfBotLevel", 1);
+
+    if (skipInitialSetup)
+    {
+        return true;
+    }
 
     RandomPlayerbotFactory::CreateRandomBots();
     if (World::IsStopped())

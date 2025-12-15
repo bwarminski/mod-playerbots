@@ -1,3 +1,5 @@
+// ABOUTME: Declares playerbot configuration options and accessors shared across the module.
+// ABOUTME: Provides initialization hooks to load AiPlayerbot settings from configuration files.
 /*
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
  * and/or modify it under version 3 of the License, or (at your option), any later version.
@@ -75,6 +77,11 @@ public:
     bool IsPvpProhibited(uint32 zoneId, uint32 areaId);
     bool IsInPvpProhibitedZone(uint32 id);
     bool IsInPvpProhibitedArea(uint32 id);
+    bool IsXpUpgradeEnabled() const { return xpUpgradeEnabled; }
+    uint32 GetXpUpgradeChunk() const { return xpUpgradeChunk; }
+    bool IsVendorSeedEnabled() const { return vendorSeedEnabled; }
+    uint8 GetProgressionState() const { return progressionState; }
+    uint32 GetBiSWeeksAtEndgame() const { return biSWeeksAtEndgame; }
 
     bool enabled;
     bool disabledWithoutRealPlayer;
@@ -123,6 +130,11 @@ public:
     bool incrementalGearInit;
     int32 randomGearQualityLimit;
     int32 randomGearScoreLimit;
+    bool xpUpgradeEnabled;
+    uint32 xpUpgradeChunk;
+    bool vendorSeedEnabled;
+    uint8 progressionState;
+    uint32 biSWeeksAtEndgame;
     float randomBotMinLevelChance, randomBotMaxLevelChance;
     float randomBotRpgChance;
     uint32 minRandomBots, maxRandomBots;

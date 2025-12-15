@@ -523,6 +523,10 @@ AiPlayerbot.AutoGearCommand = 1
 # Default: 1 (enabled)
 AiPlayerbot.AutoGearCommandAltBots = 1
 
+# Skip heavy playerbot initialization (bot creation, DB access) during testing
+# Default: 0 (disabled)
+AiPlayerbot.SkipInitialSetup = 0
+
 # Equipment quality limitation for autogear command (1 = normal, 2 = uncommon, 3 = rare, 4 = epic, 5 = legendary)
 # Default: 3 (rare)
 AiPlayerbot.AutoGearQualityLimit = 3
@@ -743,6 +747,26 @@ AiPlayerbot.EquipmentPersistenceLevel = 80
 # Randombots automatically upgrade their equipment on levelup
 # Default: 1 (enabled)
 AiPlayerbot.AutoUpgradeEquip = 1
+
+# Enable XP-driven randombot gear upgrades (0 = disabled, 1 = enabled)
+# Default: 0 (disabled)
+AiPlayerbot.XpUpgradeEnabled = 0
+
+# XP accrued before triggering an upgrade pass
+# Default: 7000
+AiPlayerbot.XpUpgradeChunk = 7000
+
+# Always seed randombots with best vendor-grade gear available for their level
+# Default: 1 (enabled)
+AiPlayerbot.VendorSeedEnabled = 1
+
+# Progression state applied to bots for progression-aware gear filters (PROGRESSION_START = 0)
+# Default: 0 (PROGRESSION_START)
+AiPlayerbot.ProgressionState = 0
+
+# Weeks spent at endgame used to lift upgrade percentile floors
+# Default: 0
+AiPlayerbot.BiSWeeksAtEndgame = 0
 
 # Only set wolf pets for hunters for optimal raid performance (0 = disabled, 1 = enabled only for max-level bots, 2 = enabled)
 # Default: 0 (disabled)
