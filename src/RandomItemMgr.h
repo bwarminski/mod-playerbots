@@ -174,11 +174,14 @@ public:
     static bool IsUsedBySkill(ItemTemplate const* proto, uint32 skillId);
     bool IsTestItem(uint32 itemId) { return itemForTest.find(itemId) != itemForTest.end(); }
     std::vector<uint32> GetCachedEquipments(uint32 requiredLevel, uint32 inventoryType);
+    uint32 GetBestVendorItem(uint8 clazz, uint32 level, uint32 inventoryType);
+    void ResetVendorEquipmentCache();
 
 private:
     void BuildRandomItemCache();
     void BuildEquipCache();
     void BuildEquipCacheNew();
+    void BuildVendorEquipmentCache();
     void BuildItemInfoCache();
     void BuildAmmoCache();
     void BuildFoodCache();
@@ -208,6 +211,15 @@ private:
     static std::set<uint32> itemCache;
     // equipCacheNew[RequiredLevel][InventoryType]
     std::map<uint32, std::map<uint32, std::vector<uint32>>> equipCacheNew;
+    struct VendorItemEntry
+    {
+        uint32 requiredLevel;
+        uint32 itemLevel;
+        uint32 itemId;
+    };
+
+    std::map<uint8, std::map<uint32, std::vector<VendorItemEntry>>> vendorEquipmentCache;
+    bool vendorCacheBuilt = false;
 };
 
 #define sRandomItemMgr RandomItemMgr::instance()

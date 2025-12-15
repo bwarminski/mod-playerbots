@@ -5,6 +5,8 @@
 
 #include "RandomItemMgr.h"
 
+#include <algorithm>
+
 #include "ItemTemplate.h"
 #include "LootValues.h"
 #include "Playerbots.h"
@@ -450,6 +452,110 @@ bool RandomItemMgr::CheckItemStats(uint8 clazz, uint8 sp, uint8 ap, uint8 tank)
 std::vector<uint32> RandomItemMgr::GetCachedEquipments(uint32 requiredLevel, uint32 inventoryType)
 {
     return equipCacheNew[requiredLevel][inventoryType];
+}
+
+uint32 RandomItemMgr::GetBestVendorItem(uint8 clazz, uint32 level, uint32 inventoryType)
+{
+    if (!vendorCacheBuilt)
+        BuildVendorEquipmentCache();
+
+    std::map<uint8, std::map<uint32, std::vector<VendorItemEntry>>>::const_iterator classCache =
+        vendorEquipmentCache.find(clazz);
+    if (classCache == vendorEquipmentCache.end())
+        return 0;
+
+    std::map<uint32, std::vector<VendorItemEntry>>::const_iterator slotCache = classCache->second.find(inventoryType);
+    if (slotCache == classCache->second.end())
+        return 0;
+
+    uint32 bestItemId = 0;
+    uint32 bestRequiredLevel = 0;
+    uint32 bestItemLevel = 0;
+
+    for (VendorItemEntry const& entry : slotCache->second)
+    {
+        if (entry.requiredLevel > level)
+            break;
+
+        if (!bestItemId || entry.requiredLevel > bestRequiredLevel ||
+            (entry.requiredLevel == bestRequiredLevel && entry.itemLevel > bestItemLevel))
+        {
+            bestItemId = entry.itemId;
+            bestRequiredLevel = entry.requiredLevel;
+            bestItemLevel = entry.itemLevel;
+        }
+    }
+
+    return bestItemId;
+}
+
+void RandomItemMgr::ResetVendorEquipmentCache()
+{
+    vendorEquipmentCache.clear();
+    vendorCacheBuilt = false;
+}
+
+void RandomItemMgr::BuildVendorEquipmentCache()
+{
+    vendorEquipmentCache.clear();
+
+    CacheVendorItemContainer const& vendorItemStore = sObjectMgr->GetVendorItemStore();
+    for (auto const& vendorEntry : vendorItemStore)
+    {
+        VendorItemData const& vendorItems = vendorEntry.second;
+        for (uint8 slot = 0; slot < vendorItems.GetItemCount(); ++slot)
+        {
+            VendorItem const* vendorItem = vendorItems.GetItem(slot);
+            if (!vendorItem)
+                continue;
+
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(vendorItem->item);
+            if (!proto)
+                continue;
+
+            if (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON)
+                continue;
+
+            if (proto->RequiredLevel == 0 || proto->Duration != 0)
+                continue;
+
+            InventoryType inventoryType = InventoryType(proto->InventoryType);
+            if (inventoryType == INVTYPE_NON_EQUIP)
+                continue;
+
+            for (uint8 clazz = CLASS_WARRIOR; clazz < MAX_CLASSES; ++clazz)
+            {
+                if (clazz == CLASS_NONE)
+                    continue;
+
+                if (proto->AllowableClass != -1 && (proto->AllowableClass & (1 << (clazz - 1))) == 0)
+                    continue;
+
+                bool canEquip = proto->Class == ITEM_CLASS_ARMOR ? CanEquipArmor(clazz, proto->RequiredLevel, proto)
+                                                                 : CanEquipWeapon(clazz, proto);
+                if (!canEquip)
+                    continue;
+
+                vendorEquipmentCache[clazz][inventoryType].push_back(
+                    {proto->RequiredLevel, proto->ItemLevel, proto->ItemId});
+            }
+        }
+    }
+
+    for (auto& classEntry : vendorEquipmentCache)
+    {
+        for (auto& slotEntry : classEntry.second)
+        {
+            std::vector<VendorItemEntry>& items = slotEntry.second;
+            std::sort(items.begin(), items.end(), [](VendorItemEntry const& left, VendorItemEntry const& right) {
+                if (left.requiredLevel == right.requiredLevel)
+                    return left.itemLevel < right.itemLevel;
+                return left.requiredLevel < right.requiredLevel;
+            });
+        }
+    }
+
+    vendorCacheBuilt = true;
 }
 
 bool RandomItemMgr::ShouldEquipArmorForSpec(uint8 playerclass, uint8 spec, ItemTemplate const* proto)

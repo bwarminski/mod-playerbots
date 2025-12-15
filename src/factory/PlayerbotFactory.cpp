@@ -1781,6 +1781,59 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         }
 
         oldItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+        auto tryEquipVendorBaseline = [&]() -> bool
+        {
+            if (!sPlayerbotAIConfig->IsVendorSeedEnabled())
+                return false;
+
+            if (bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                return false;
+
+            uint32 vendorItemId = 0;
+            uint16 vendorDest = 0;
+            uint32 vendorItemLevel = 0;
+            for (InventoryType inventoryType : GetPossibleInventoryTypeListBySlot((EquipmentSlots)slot))
+            {
+                uint32 candidate = sRandomItemMgr->GetBestVendorItem(bot->getClass(), bot->GetLevel(), inventoryType);
+                if (!candidate)
+                    continue;
+
+                ItemTemplate const* vendorProto = sObjectMgr->GetItemTemplate(candidate);
+                if (!vendorProto)
+                    continue;
+
+                if (vendorProto->RequiredLevel > bot->GetLevel())
+                    continue;
+
+                uint16 dest;
+                bool canEquip = CanEquipUnseenItem(slot, dest, candidate);
+                if (!vendorItemId || vendorProto->ItemLevel > vendorItemLevel)
+                {
+                    vendorItemId = candidate;
+                    vendorDest = canEquip ? dest : ((INVENTORY_SLOT_BAG_0 << 8) | slot);
+                    vendorItemLevel = vendorProto->ItemLevel;
+                }
+            }
+
+            if (!vendorItemId)
+                return false;
+
+            Item* vendorItem = bot->EquipNewItem(vendorDest, vendorItemId, true);
+            if (!vendorItem)
+            {
+                ItemPosCountVec dest;
+                if (bot->CanStoreNewItem(INVENTORY_SLOT_BAG_0, NULL_SLOT, dest, vendorItemId, 1) == EQUIP_ERR_OK)
+                    vendorItem = bot->StoreNewItem(dest, vendorItemId, true);
+            }
+            if (!vendorItem)
+                return false;
+
+            bot->AutoUnequipOffhandIfNeed();
+            return true;
+        };
+
+        if (!oldItem && tryEquipVendorBaseline())
+            continue;
 
         int32 desiredQuality = itemQuality;
         if (urand(0, 100) < 100 * sPlayerbotAIConfig->randomGearLoweringChance && desiredQuality > ITEM_QUALITY_NORMAL)
@@ -1854,6 +1907,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         std::vector<uint32>& ids = items[slot];
         if (ids.empty())
         {
+            tryEquipVendorBaseline();
             continue;
         }
 
@@ -1881,6 +1935,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
 
         if (bestItemForSlot == 0)
         {
+            tryEquipVendorBaseline();
             continue;
         }
         uint16 dest;
