@@ -175,6 +175,7 @@ public:
     bool IsTestItem(uint32 itemId) { return itemForTest.find(itemId) != itemForTest.end(); }
     std::vector<uint32> GetCachedEquipments(uint32 requiredLevel, uint32 inventoryType);
     uint32 GetBestVendorItem(uint8 clazz, uint32 level, uint32 inventoryType);
+    std::vector<uint32> GetVendorItems(uint8 clazz, uint32 level, uint32 inventoryType);
     void ResetVendorEquipmentCache();
 
 private:

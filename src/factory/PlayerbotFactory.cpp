@@ -1792,26 +1792,32 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
             uint32 vendorItemId = 0;
             uint16 vendorDest = 0;
             uint32 vendorItemLevel = 0;
+            uint32 vendorRequiredLevel = 0;
+            float vendorScore = -1.0f;
             for (InventoryType inventoryType : GetPossibleInventoryTypeListBySlot((EquipmentSlots)slot))
             {
-                uint32 candidate = sRandomItemMgr->GetBestVendorItem(bot->getClass(), bot->GetLevel(), inventoryType);
-                if (!candidate)
-                    continue;
-
-                ItemTemplate const* vendorProto = sObjectMgr->GetItemTemplate(candidate);
-                if (!vendorProto)
-                    continue;
-
-                if (vendorProto->RequiredLevel > bot->GetLevel())
-                    continue;
-
-                uint16 dest;
-                bool canEquip = CanEquipUnseenItem(slot, dest, candidate);
-                if (!vendorItemId || vendorProto->ItemLevel > vendorItemLevel)
+                for (uint32 candidate : sRandomItemMgr->GetVendorItems(bot->getClass(), bot->GetLevel(), inventoryType))
                 {
-                    vendorItemId = candidate;
-                    vendorDest = canEquip ? dest : ((INVENTORY_SLOT_BAG_0 << 8) | slot);
-                    vendorItemLevel = vendorProto->ItemLevel;
+                    ItemTemplate const* vendorProto = sObjectMgr->GetItemTemplate(candidate);
+                    if (!vendorProto)
+                        continue;
+
+                    uint16 dest;
+                    bool canEquip = CanEquipUnseenItem(slot, dest, candidate);
+                    float score = calculator.CalculateItem(candidate);
+
+                    if (score > vendorScore ||
+                        (score == vendorScore &&
+                            (vendorProto->RequiredLevel > vendorRequiredLevel ||
+                                (vendorProto->RequiredLevel == vendorRequiredLevel &&
+                                    vendorProto->ItemLevel > vendorItemLevel))))
+                    {
+                        vendorItemId = candidate;
+                        vendorDest = canEquip ? dest : ((INVENTORY_SLOT_BAG_0 << 8) | slot);
+                        vendorItemLevel = vendorProto->ItemLevel;
+                        vendorRequiredLevel = vendorProto->RequiredLevel;
+                        vendorScore = score;
+                    }
                 }
             }
 

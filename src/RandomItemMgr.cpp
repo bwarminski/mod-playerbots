@@ -489,6 +489,33 @@ uint32 RandomItemMgr::GetBestVendorItem(uint8 clazz, uint32 level, uint32 invent
     return bestItemId;
 }
 
+std::vector<uint32> RandomItemMgr::GetVendorItems(uint8 clazz, uint32 level, uint32 inventoryType)
+{
+    if (!vendorCacheBuilt)
+        BuildVendorEquipmentCache();
+
+    std::vector<uint32> result;
+
+    std::map<uint8, std::map<uint32, std::vector<VendorItemEntry>>>::const_iterator classCache =
+        vendorEquipmentCache.find(clazz);
+    if (classCache == vendorEquipmentCache.end())
+        return result;
+
+    std::map<uint32, std::vector<VendorItemEntry>>::const_iterator slotCache = classCache->second.find(inventoryType);
+    if (slotCache == classCache->second.end())
+        return result;
+
+    for (VendorItemEntry const& entry : slotCache->second)
+    {
+        if (entry.requiredLevel > level)
+            break;
+
+        result.push_back(entry.itemId);
+    }
+
+    return result;
+}
+
 void RandomItemMgr::ResetVendorEquipmentCache()
 {
     vendorEquipmentCache.clear();
