@@ -750,6 +750,7 @@ AiPlayerbot.AutoUpgradeEquip = 1
 
 # Enable XP-driven randombot gear upgrades (0 = disabled, 1 = enabled)
 # Default: 0 (disabled)
+# Note: when enabled, AutoUpgradeEquip is bypassed to avoid double upgrades.
 AiPlayerbot.XpUpgradeEnabled = 0
 
 # XP accrued before triggering an upgrade pass
@@ -766,6 +767,7 @@ AiPlayerbot.ProgressionState = 0
 
 # Weeks spent at endgame used to lift upgrade percentile floors
 # Default: 0
+# Note: applied only at max level.
 AiPlayerbot.BiSWeeksAtEndgame = 0
 
 # Only set wolf pets for hunters for optimal raid performance (0 = disabled, 1 = enabled only for max-level bots, 2 = enabled)

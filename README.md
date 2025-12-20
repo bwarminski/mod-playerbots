@@ -91,6 +91,17 @@ The [Playerbots Wiki](https://github.com/mod-playerbots/mod-playerbots/wiki) con
 
 Bots are controlled via chat commands. For larger bot groups, this can be cumbersome. Because of this, community members have developed client AddOns to allow controlling bots through the in-game UI. We recommend you check out their projects listed in the [AddOns and Submodules](https://github.com/mod-playerbots/mod-playerbots/wiki/Playerbot-Addons-and-Sub%E2%80%90Modules) page.
 
+## XP-Driven Gear Upgrades
+
+Randombots can be configured to upgrade gear based on XP gain and vendor baselines. When `AiPlayerbot.XpUpgradeEnabled` is enabled, `AutoUpgradeEquip` is bypassed to avoid double upgrades.
+
+Key settings (see `conf/playerbots.conf.dist`):
+- `AiPlayerbot.XpUpgradeEnabled`: enable XP-driven upgrade passes.
+- `AiPlayerbot.XpUpgradeChunk`: XP required per upgrade pass.
+- `AiPlayerbot.VendorSeedEnabled`: seed vendor baseline gear when slots are empty.
+- `AiPlayerbot.ProgressionState`: progression state used for gear filters.
+- `AiPlayerbot.BiSWeeksAtEndgame`: ramps percentile floors at max level.
+
 ## Contributing
 
 This project is still under development. We encourage anyone to make contributions, anything from pull requests to reporting issues. If you encounter any errors or experience crashes, we encourage you [report them as GitHub issues](https://github.com/mod-playerbots/mod-playerbots/issues/new?template=bug_report.md). Your valuable feedback will help us improve this project collaboratively.
