@@ -1,3 +1,5 @@
+// ABOUTME: Manages random playerbot lifecycle, spawning, and update loops.
+// ABOUTME: Provides xp-driven gear upgrade helpers and related state tracking.
 /*
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
  * and/or modify it under version 3 of the License, or (at your option), any later version.
@@ -9,6 +11,7 @@
 #include "NewRpgInfo.h"
 #include "ObjectGuid.h"
 #include "PlayerbotMgr.h"
+#include <optional>
 #include "GameTime.h"
 
 struct BattlegroundInfo
@@ -88,6 +91,14 @@ private:
 class RandomPlayerbotMgr : public PlayerbotHolder
 {
 public:
+    struct UpgradeContext
+    {
+        std::string reason;
+        std::optional<uint32> forcedRoll;
+        bool applyVendorBaseline = true;
+        std::optional<uint8> maxLevelForPool;
+    };
+
     RandomPlayerbotMgr();
     virtual ~RandomPlayerbotMgr();
     static RandomPlayerbotMgr* instance()
@@ -135,6 +146,18 @@ public:
     void Revive(Player* player);
     void ChangeStrategy(Player* player);
     void ChangeStrategyOnce(Player* player);
+    uint32 GetXpSinceLastUpgrade(uint32 bot);
+    void AddXpForUpgrade(uint32 bot, uint32 amount);
+    void ConsumeXpForUpgrade(uint32 bot, uint32 amount);
+    void ResetXpForUpgrade(uint32 bot);
+    uint32 GetXpUpgradeChunkSize() const;
+    void HandleXpGain(Player* bot, uint32 amount);
+    void HandleBotLevelChange(Player* bot, uint8 oldLevel, uint8 newLevel);
+    bool RunGearUpgradePass(Player* bot);
+    bool RunGearUpgradePass(Player* bot, UpgradeContext const& context);
+    void ApplyLevelBasedUpgradeProgress(Player* bot);
+    void ApplyBracketLevelReset(Player* bot, uint8 newLevel);
+    uint32 GetUpgradePassCallCount(uint32 bot) const;
     uint32 GetValue(Player* bot, std::string const& type);
     uint32 GetValue(uint32 bot, std::string const& type);
     std::string GetData(uint32 bot, std::string const& type);
@@ -193,6 +216,9 @@ protected:
     void OnBotLoginInternal(Player* const bot) override;
 
 private:
+    friend class XpTrackingTest_Accessor;
+    friend class XpBackfillTest_Accessor;
+    friend class XpHookTest_Accessor;
     // pid values are set in constructor
     botPID pid = botPID(1, 50, -50, 0, 0, 0);
     float activityMod = 0.25;
@@ -229,6 +255,8 @@ private:
     std::list<uint32> currentBots;
     uint32 bgBotsCount;
     uint32 playersLevel;
+    std::map<uint32, uint32> upgradePassCalls;
+    void TriggerUpgradePass(Player* bot, std::string const& reason);
 
     // Account lists
     std::vector<uint32> rndBotTypeAccounts;             // Accounts marked as RNDbot (type 1)

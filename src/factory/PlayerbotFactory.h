@@ -1,3 +1,5 @@
+// ABOUTME: Builds and randomizes gear, spells, and skills for playerbots.
+// ABOUTME: Provides shared gear selection helpers used by playerbot systems.
 /*
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
  * and/or modify it under version 3 of the License, or (at your option), any later version.
@@ -51,6 +53,7 @@ public:
     PlayerbotFactory(Player* bot, uint32 level, uint32 itemQuality = 0, uint32 gearScoreLimit = 0);
 
     static ObjectGuid GetRandomBot();
+    static bool IsItemBeyondExpansionLimit(uint32 level, uint32 itemId);
     static void Init();
     void Refresh();
     void Randomize(bool incremental);
@@ -79,6 +82,7 @@ public:
     void InitFood();
     void InitMounts();
     void InitBags(bool destroyOld = true);
+    static std::vector<InventoryType> GetPossibleInventoryTypeListBySlot(EquipmentSlots slot);
     void ApplyEnchantAndGemsNew(bool destroyOld = true);
     void InitInstanceQuests();
     void UnbindInstance();
@@ -125,7 +129,6 @@ private:
     void LoadEnchantContainer();
     void ApplyEnchantTemplate();
     void ApplyEnchantTemplate(uint8 spec);
-    std::vector<InventoryType> GetPossibleInventoryTypeListBySlot(EquipmentSlots slot);
     void IterateItems(IterateItemsVisitor* visitor, IterateItemsMask mask = ITERATE_ITEMS_IN_BAGS);
     void IterateItemsInBags(IterateItemsVisitor* visitor);
     void IterateItemsInEquip(IterateItemsVisitor* visitor);

@@ -454,6 +454,12 @@ std::vector<uint32> RandomItemMgr::GetCachedEquipments(uint32 requiredLevel, uin
     return equipCacheNew[requiredLevel][inventoryType];
 }
 
+void RandomItemMgr::RebuildEquipmentCache()
+{
+    equipCacheNew.clear();
+    BuildEquipCacheNew();
+}
+
 uint32 RandomItemMgr::GetBestVendorItem(uint8 clazz, uint32 level, uint32 inventoryType)
 {
     if (!vendorCacheBuilt)
@@ -2333,6 +2339,8 @@ void RandomItemMgr::BuildEquipCache()
 
 void RandomItemMgr::BuildEquipCacheNew()
 {
+    equipCacheNew.clear();
+
     LOG_INFO("playerbots", "Loading equipments cache...");
 
     std::unordered_set<uint32> questItemIds;

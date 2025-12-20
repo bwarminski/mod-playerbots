@@ -1,3 +1,5 @@
+// ABOUTME: Registers playerbot scripts and hooks for XP handling and bot automation.
+// ABOUTME: Adjusts bot XP gains and triggers gear upgrades for random bots.
 /*
  * This file is part of the AzerothCore Project. See AUTHORS file for Copyright information
  *
@@ -85,6 +87,7 @@ public:
         PLAYERHOOK_ON_AFTER_UPDATE,
         PLAYERHOOK_ON_BEFORE_CRITERIA_PROGRESS,
         PLAYERHOOK_ON_BEFORE_ACHI_COMPLETE,
+        PLAYERHOOK_ON_LEVEL_CHANGED,
         PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_GROUP_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_GUILD_CHAT,
@@ -264,8 +267,16 @@ public:
 
     void OnPlayerGiveXP(Player* player, uint32& amount, Unit* /*victim*/, uint8 /*xpSource*/) override
     {
+        if (!player)
+            return;
+
+        if (player->GetSession() && player->GetSession()->IsBot() && sRandomPlayerbotMgr->IsRandomBot(player))
+        {
+            sRandomPlayerbotMgr->HandleXpGain(player, amount);
+        }
+
         // early return
-        if (sPlayerbotAIConfig->randomBotXPRate == 1.0 || !player)
+        if (sPlayerbotAIConfig->randomBotXPRate == 1.0)
             return;
 
         // no XP multiplier, when player is no bot.
@@ -292,6 +303,17 @@ public:
 
         // otherwise apply bot XP multiplier.
         amount = static_cast<uint32>(std::round(static_cast<float>(amount) * sPlayerbotAIConfig->randomBotXPRate));
+    }
+
+    void OnPlayerLevelChanged(Player* player, uint8 oldLevel) override
+    {
+        if (!player || !player->GetSession() || !player->GetSession()->IsBot())
+            return;
+
+        if (!sRandomPlayerbotMgr->IsRandomBot(player))
+            return;
+
+        sRandomPlayerbotMgr->HandleBotLevelChange(player, oldLevel, player->GetLevel());
     }
 };
 

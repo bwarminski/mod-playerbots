@@ -174,6 +174,7 @@ public:
     static bool IsUsedBySkill(ItemTemplate const* proto, uint32 skillId);
     bool IsTestItem(uint32 itemId) { return itemForTest.find(itemId) != itemForTest.end(); }
     std::vector<uint32> GetCachedEquipments(uint32 requiredLevel, uint32 inventoryType);
+    void RebuildEquipmentCache();
     uint32 GetBestVendorItem(uint8 clazz, uint32 level, uint32 inventoryType);
     std::vector<uint32> GetVendorItems(uint8 clazz, uint32 level, uint32 inventoryType);
     void ResetVendorEquipmentCache();

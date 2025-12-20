@@ -1,3 +1,5 @@
+// ABOUTME: Coordinates random playerbot spawning, updates, and runtime state.
+// ABOUTME: Implements xp-driven gear upgrade logic and related helpers.
 /*
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
  * and/or modify it under version 3 of the License, or (at your option), any later version.
@@ -13,6 +15,8 @@
 #include <ctime>
 #include <iomanip>
 #include <random>
+#include <cmath>
+#include <unordered_map>
 
 #include "AccountMgr.h"
 #include "AiFactory.h"
@@ -44,6 +48,7 @@
 #include "Playerbots.h"
 #include "Position.h"
 #include "Random.h"
+#include "RandomItemMgr.h"
 #include "RandomPlayerbotFactory.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
@@ -51,6 +56,68 @@
 #include "Unit.h"
 #include "UpdateTime.h"
 #include "World.h"
+#include "ItemPackets.h"
+#include "factory/StatsWeightCalculator.h"
+
+class IndividualProgression
+{
+public:
+    bool IsItemAllowedForProgression(Player* player, uint32 itemId) const;
+};
+extern IndividualProgression* sIndividualProgression;
+IndividualProgression* sIndividualProgression __attribute__((weak)) = nullptr;
+
+namespace
+{
+char const* const XP_UPGRADE_EVENT = "xp_upgrade";
+
+bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
+{
+    if (!bot)
+        return false;
+
+    uint16 dest = 0;
+    if (bot->CanEquipNewItem(slot, dest, itemId, true) != EQUIP_ERR_OK)
+    {
+        if (Item* forced = Item::CreateItem(itemId, 1, bot))
+        {
+            bot->QuickEquipItem(((INVENTORY_SLOT_BAG_0 << 8) | slot), forced);
+            bot->AutoUnequipOffhandIfNeed();
+            return true;
+        }
+        return false;
+    }
+
+    if (Item* oldItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+    {
+        uint8 bagIndex = oldItem->GetBagSlot();
+        uint8 slotIndex = oldItem->GetSlot();
+        uint8 dstBag = NULL_BAG;
+
+        WorldPacket packet(CMSG_AUTOSTORE_BAG_ITEM, 3);
+        packet << bagIndex << slotIndex << dstBag;
+        WorldPackets::Item::AutoStoreBagItem movePacket(std::move(packet));
+        movePacket.Read();
+        bot->GetSession()->HandleAutoStoreBagItemOpcode(movePacket);
+    }
+
+    Item* newItem = bot->EquipNewItem(dest, itemId, true);
+    if (newItem)
+    {
+        bot->AutoUnequipOffhandIfNeed();
+        return true;
+    }
+
+    if (Item* forced = Item::CreateItem(itemId, 1, bot))
+    {
+        bot->QuickEquipItem(((INVENTORY_SLOT_BAG_0 << 8) | slot), forced);
+        bot->AutoUnequipOffhandIfNeed();
+        return true;
+    }
+
+    return false;
+}
+}
 
 struct GuidClassRaceInfo
 {
@@ -2774,6 +2841,339 @@ std::string RandomPlayerbotMgr::GetEventData(uint32 bot, std::string const& even
         return e->data;
 
     return "";
+}
+
+uint32 RandomPlayerbotMgr::GetXpSinceLastUpgrade(uint32 bot) { return GetEventValue(bot, XP_UPGRADE_EVENT); }
+
+void RandomPlayerbotMgr::AddXpForUpgrade(uint32 bot, uint32 amount)
+{
+    if (!amount)
+        return;
+
+    auto& events = eventCache[bot];
+    if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+    {
+        CachedEvent& cached = events[XP_UPGRADE_EVENT];
+        cached.value += amount;
+        return;
+    }
+
+    uint32 updated = GetXpSinceLastUpgrade(bot) + amount;
+    SetValue(bot, XP_UPGRADE_EVENT, updated);
+}
+
+void RandomPlayerbotMgr::ConsumeXpForUpgrade(uint32 bot, uint32 amount)
+{
+    auto& events = eventCache[bot];
+    if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+    {
+        CachedEvent& cached = events[XP_UPGRADE_EVENT];
+        cached.value = amount >= cached.value ? 0 : (cached.value - amount);
+        return;
+    }
+
+    uint32 current = GetXpSinceLastUpgrade(bot);
+    uint32 remaining = amount >= current ? 0 : (current - amount);
+    SetValue(bot, XP_UPGRADE_EVENT, remaining);
+}
+
+void RandomPlayerbotMgr::ResetXpForUpgrade(uint32 bot)
+{
+    auto& events = eventCache[bot];
+    if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+    {
+        events[XP_UPGRADE_EVENT] = CachedEvent();
+        return;
+    }
+
+    SetValue(bot, XP_UPGRADE_EVENT, 0);
+}
+
+uint32 RandomPlayerbotMgr::GetXpUpgradeChunkSize() const { return sPlayerbotAIConfig->GetXpUpgradeChunk(); }
+
+void RandomPlayerbotMgr::HandleXpGain(Player* bot, uint32 amount)
+{
+    if (!bot || !sPlayerbotAIConfig->IsXpUpgradeEnabled())
+        return;
+
+    if (!amount)
+        return;
+
+    uint32 chunkSize = GetXpUpgradeChunkSize();
+    if (!chunkSize)
+        return;
+
+    uint32 botGuid = bot->GetGUID().GetCounter();
+    AddXpForUpgrade(botGuid, amount);
+
+    uint32 total = GetXpSinceLastUpgrade(botGuid);
+    uint32 passes = total / chunkSize;
+    if (!passes)
+        return;
+
+    for (uint32 pass = 0; pass < passes; ++pass)
+    {
+        RunGearUpgradePass(bot, UpgradeContext{"xp-gain", std::nullopt, true, std::nullopt});
+    }
+
+    ConsumeXpForUpgrade(botGuid, passes * chunkSize);
+}
+
+void RandomPlayerbotMgr::HandleBotLevelChange(Player* bot, uint8 oldLevel, uint8 newLevel)
+{
+    if (!bot || !sPlayerbotAIConfig->IsXpUpgradeEnabled())
+        return;
+
+    if (newLevel <= oldLevel)
+        return;
+
+    RunGearUpgradePass(bot, UpgradeContext{"level-up", std::nullopt, true, newLevel});
+}
+
+bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot)
+{
+    return RunGearUpgradePass(bot, UpgradeContext());
+}
+
+bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& context)
+{
+    if (!bot || !sPlayerbotAIConfig->IsXpUpgradeEnabled())
+        return false;
+
+    uint32 botGuid = bot->GetGUID().GetCounter();
+    upgradePassCalls[botGuid]++;
+
+    uint8 maxLevelForPool = context.maxLevelForPool.value_or(bot->GetLevel());
+    if (maxLevelForPool > bot->GetLevel())
+        maxLevelForPool = bot->GetLevel();
+    if (!maxLevelForPool)
+        maxLevelForPool = 1;
+
+    StatsWeightCalculator calculator(bot);
+    bool upgraded = false;
+
+    auto selectVendorCandidate = [&](uint8 slot) -> std::pair<uint32, float>
+    {
+        if (!context.applyVendorBaseline || !sPlayerbotAIConfig->IsVendorSeedEnabled())
+            return {0, -1.0f};
+
+        uint32 bestVendorId = 0;
+        float bestVendorScore = -1.0f;
+        uint32 bestRequiredLevel = 0;
+        uint32 bestItemLevel = 0;
+        for (InventoryType inventoryType : PlayerbotFactory::GetPossibleInventoryTypeListBySlot((EquipmentSlots)slot))
+        {
+            for (uint32 candidate : sRandomItemMgr->GetVendorItems(bot->getClass(), maxLevelForPool, inventoryType))
+            {
+                if (sPlayerbotAIConfig->limitGearExpansion &&
+                    PlayerbotFactory::IsItemBeyondExpansionLimit(maxLevelForPool, candidate))
+                {
+                    continue;
+                }
+
+                ItemTemplate const* vendorProto = sObjectMgr->GetItemTemplate(candidate);
+                if (!vendorProto || bot->CanUseItem(vendorProto) != EQUIP_ERR_OK)
+                    continue;
+
+                float score = calculator.CalculateItem(candidate);
+                if (!std::isfinite(score) || score <= 0.0f)
+                    score = static_cast<float>(vendorProto->ItemLevel);
+                if (score > bestVendorScore ||
+                    (score == bestVendorScore &&
+                        (vendorProto->RequiredLevel > bestRequiredLevel ||
+                            (vendorProto->RequiredLevel == bestRequiredLevel &&
+                                vendorProto->ItemLevel > bestItemLevel))))
+                {
+                    bestVendorId = candidate;
+                    bestVendorScore = score;
+                    bestRequiredLevel = vendorProto->RequiredLevel;
+                    bestItemLevel = vendorProto->ItemLevel;
+                }
+            }
+        }
+        return {bestVendorId, bestVendorScore};
+    };
+
+    for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+    {
+        if (slot == EQUIPMENT_SLOT_TABARD || slot == EQUIPMENT_SLOT_BODY)
+            continue;
+
+        Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+        float currentScore = current ? calculator.CalculateItem(current->GetEntry(), current->GetItemRandomPropertyId())
+                                     : -1.0f;
+        if (!std::isfinite(currentScore))
+            currentScore = -1.0f;
+
+        auto vendorCandidate = selectVendorCandidate(slot);
+        if (vendorCandidate.first && vendorCandidate.second > currentScore)
+        {
+            if (EquipItemToSlot(bot, slot, vendorCandidate.first))
+            {
+                currentScore = vendorCandidate.second;
+                upgraded = true;
+            }
+        }
+
+        std::unordered_map<uint32, float> scoredCandidates;
+        for (InventoryType inventoryType : PlayerbotFactory::GetPossibleInventoryTypeListBySlot((EquipmentSlots)slot))
+        {
+            for (uint32 requiredLevel = 1; requiredLevel <= maxLevelForPool; ++requiredLevel)
+            {
+                for (uint32 itemId : sRandomItemMgr->GetCachedEquipments(requiredLevel, inventoryType))
+                {
+                    if (scoredCandidates.find(itemId) != scoredCandidates.end())
+                        continue;
+
+                    if (sIndividualProgression && !sIndividualProgression->IsItemAllowedForProgression(bot, itemId))
+                        continue;
+
+                    if (sPlayerbotAIConfig->limitGearExpansion &&
+                        PlayerbotFactory::IsItemBeyondExpansionLimit(maxLevelForPool, itemId))
+                    {
+                        continue;
+                    }
+
+                    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+                    if (!proto || bot->CanUseItem(proto) != EQUIP_ERR_OK)
+                        continue;
+
+                    if (proto->Class != ITEM_CLASS_WEAPON && proto->Class != ITEM_CLASS_ARMOR)
+                        continue;
+
+                    float score = calculator.CalculateItem(itemId);
+                    if (!std::isfinite(score) || score <= 0.0f)
+                        score = static_cast<float>(proto->ItemLevel);
+
+                    scoredCandidates[itemId] = score;
+                }
+            }
+        }
+
+        if (scoredCandidates.empty())
+            continue;
+
+        std::vector<std::pair<uint32, float>> weightedCandidates(scoredCandidates.begin(), scoredCandidates.end());
+        std::sort(weightedCandidates.begin(), weightedCandidates.end(),
+            [](std::pair<uint32, float> const& left, std::pair<uint32, float> const& right)
+            {
+                return left.second < right.second;
+            });
+
+        uint32 roll = context.forcedRoll.value_or(urand(0, 100));
+        float percentile = static_cast<float>(roll) / 100.0f;
+        if (percentile < 0.0f)
+            percentile = 0.0f;
+        if (percentile > 1.0f)
+            percentile = 1.0f;
+
+        size_t lastIndex = weightedCandidates.size() - 1;
+        float targetIndex = percentile * static_cast<float>(lastIndex);
+        size_t chosenIndex = static_cast<size_t>(std::lround(targetIndex));
+        if (chosenIndex > lastIndex)
+            chosenIndex = lastIndex;
+
+        uint32 chosenItemId = weightedCandidates[chosenIndex].first;
+        float chosenScore = weightedCandidates[chosenIndex].second;
+
+        if (chosenScore > currentScore && EquipItemToSlot(bot, slot, chosenItemId))
+        {
+            upgraded = true;
+            continue;
+        }
+
+        if (vendorCandidate.first && vendorCandidate.second > currentScore &&
+            EquipItemToSlot(bot, slot, vendorCandidate.first))
+        {
+            upgraded = true;
+        }
+    }
+
+    return upgraded;
+}
+
+void RandomPlayerbotMgr::TriggerUpgradePass(Player* bot, std::string const& reason)
+{
+    RunGearUpgradePass(bot, UpgradeContext{reason, std::nullopt, true, std::nullopt});
+}
+
+uint32 RandomPlayerbotMgr::GetUpgradePassCallCount(uint32 bot) const
+{
+    auto it = upgradePassCalls.find(bot);
+    if (it == upgradePassCalls.end())
+        return 0;
+    return it->second;
+}
+
+void RandomPlayerbotMgr::ApplyLevelBasedUpgradeProgress(Player* bot)
+{
+    if (!bot || !sPlayerbotAIConfig->IsXpUpgradeEnabled())
+        return;
+
+    uint32 chunkSize = GetXpUpgradeChunkSize();
+    if (!chunkSize)
+        return;
+
+    uint32 botGuid = bot->GetGUID().GetCounter();
+    upgradePassCalls[botGuid] = 0;
+
+    uint32 totalXp = 0;
+    uint32 nextChunk = chunkSize;
+    for (uint8 level = 1; level < bot->GetLevel(); ++level)
+    {
+        uint32 xpForLevel = sObjectMgr->GetXPForLevel(level);
+        if (!xpForLevel)
+        {
+            xpForLevel = static_cast<uint32>(level) * 1000;
+        }
+        uint32 levelEnd = totalXp + xpForLevel;
+        while (nextChunk <= levelEnd)
+        {
+            RunGearUpgradePass(bot, UpgradeContext{"level-set", std::nullopt, true, level});
+            nextChunk += chunkSize;
+        }
+        totalXp = levelEnd;
+    }
+
+    uint32 remainder = totalXp % chunkSize;
+    eventCache[botGuid][XP_UPGRADE_EVENT] = CachedEvent(
+        remainder, static_cast<uint32>(time(nullptr)), sPlayerbotAIConfig->maxRandomBotInWorldTime, "");
+}
+
+void RandomPlayerbotMgr::ApplyBracketLevelReset(Player* bot, uint8 newLevel)
+{
+    if (!bot)
+        return;
+
+    uint32 botGuid = bot->GetGUID().GetCounter();
+
+    if (PlayerInfo const* playerInfo = sObjectMgr->GetPlayerInfo(bot->getRace(), bot->getClass()))
+    {
+        bot->GiveLevel(newLevel);
+        bot->InitStatsForLevel(true);
+    }
+    else
+    {
+        bot->SetLevel(newLevel);
+    }
+
+    for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+    {
+        if (slot == EQUIPMENT_SLOT_TABARD || slot == EQUIPMENT_SLOT_BODY)
+            continue;
+
+        if (Item* existing = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+        {
+            bot->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
+        }
+    }
+
+    ApplyLevelBasedUpgradeProgress(bot);
+
+    if (sPlayerbotAIConfig->IsXpUpgradeEnabled() && GetUpgradePassCallCount(botGuid) == 0)
+    {
+        RunGearUpgradePass(bot, UpgradeContext{"bracket-fallback", std::nullopt, true, bot->GetLevel()});
+    }
 }
 
 uint32 RandomPlayerbotMgr::SetEventValue(uint32 bot, std::string const& event, uint32 value, uint32 validIn,

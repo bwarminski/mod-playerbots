@@ -1,3 +1,5 @@
+// ABOUTME: Builds randomized playerbot loadouts, skills, and equipment sets.
+// ABOUTME: Provides gear selection utilities used across playerbot systems.
 /*
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
  * and/or modify it under version 3 of the License, or (at your option), any later version.
@@ -74,6 +76,20 @@ PlayerbotFactory::PlayerbotFactory(Player* bot, uint32 level, uint32 itemQuality
         this->itemQuality = sPlayerbotAIConfig->randomGearQualityLimit;
         this->gearScoreLimit = gs;
     }
+}
+
+bool PlayerbotFactory::IsItemBeyondExpansionLimit(uint32 level, uint32 itemId)
+{
+    if (level <= 60 && itemId >= 23728)
+        return true;
+
+    if (level <= 70 && itemId >= 35570 && itemId != 36737 && itemId != 37739 &&
+        itemId != 37740)  // transition point from TBC -> WOTLK isn't as clear, and there are other wearable TBC items above 35570 but nothing of significance
+    {
+        return true;
+    }
+
+    return false;
 }
 
 void PlayerbotFactory::Init()
@@ -1864,13 +1880,8 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                             continue;
 
                         // disable next expansion gear
-                        if (sPlayerbotAIConfig->limitGearExpansion && bot->GetLevel() <= 60 && itemId >= 23728)
-                            continue;
-
-                        if (sPlayerbotAIConfig->limitGearExpansion && bot->GetLevel() <= 70 && itemId >= 35570 &&
-                            itemId != 36737 && itemId != 37739 &&
-                            itemId != 37740)  // transition point from TBC -> WOTLK isn't as clear, and there are other
-                                              // wearable TBC items above 35570 but nothing of significance
+                        if (sPlayerbotAIConfig->limitGearExpansion &&
+                            IsItemBeyondExpansionLimit(bot->GetLevel(), itemId))  // transition point from TBC -> WOTLK isn't as clear, and there are other wearable TBC items above 35570 but nothing of significance
                             continue;
 
                         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
@@ -3073,10 +3084,7 @@ void PlayerbotFactory::InitAmmo()
             continue;
 
         // disable next expansion ammo
-        if (sPlayerbotAIConfig->limitGearExpansion && bot->GetLevel() <= 60 && tEntry >= 23728)
-            continue;
-
-        if (sPlayerbotAIConfig->limitGearExpansion && bot->GetLevel() <= 70 && tEntry >= 35570)
+        if (sPlayerbotAIConfig->limitGearExpansion && IsItemBeyondExpansionLimit(bot->GetLevel(), tEntry))
             continue;
 
         entry = tEntry;
