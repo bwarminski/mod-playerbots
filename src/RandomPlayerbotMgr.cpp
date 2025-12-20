@@ -3068,23 +3068,18 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
         uint32 biSWeeks = sPlayerbotAIConfig->GetBiSWeeksAtEndgame();
         if (biSWeeks > 0 && bot->GetLevel() >= sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL))
         {
-            uint8 configuredState = sPlayerbotAIConfig->GetProgressionState();
-            uint8 currentState = bot->GetPlayerSetting("mod-individual-progression", 0).value;
-            if (configuredState != 0 && currentState == configuredState)
-            {
-                uint32 floorPercent = std::min<uint32>(90, 50 + (10 * biSWeeks));
-                uint32 overcapChance = std::min<uint32>(10, 2 + biSWeeks);
+            uint32 floorPercent = std::min<uint32>(90, 50 + (10 * biSWeeks));
+            uint32 overcapChance = std::min<uint32>(10, 2 + biSWeeks);
 
-                if (roll <= overcapChance)
-                {
-                    percentile = 1.0f;
-                }
-                else
-                {
-                    float floor = static_cast<float>(floorPercent) / 100.0f;
-                    if (percentile < floor)
-                        percentile = floor;
-                }
+            if (roll <= overcapChance)
+            {
+                percentile = 1.0f;
+            }
+            else
+            {
+                float floor = static_cast<float>(floorPercent) / 100.0f;
+                if (percentile < floor)
+                    percentile = floor;
             }
         }
 
