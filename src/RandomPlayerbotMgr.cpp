@@ -57,15 +57,8 @@
 #include "UpdateTime.h"
 #include "World.h"
 #include "ItemPackets.h"
+#include "ProgressionItemRules.h"
 #include "factory/StatsWeightCalculator.h"
-
-class IndividualProgression
-{
-public:
-    bool IsItemAllowedForProgression(Player* player, uint32 itemId) const;
-};
-extern IndividualProgression* sIndividualProgression;
-IndividualProgression* sIndividualProgression __attribute__((weak)) = nullptr;
 
 namespace
 {
@@ -2971,6 +2964,11 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
                     continue;
                 }
 
+                if (!IsItemAllowedForProgression(bot, candidate))
+                {
+                    continue;
+                }
+
                 ItemTemplate const* vendorProto = sObjectMgr->GetItemTemplate(candidate);
                 if (!vendorProto || bot->CanUseItem(vendorProto) != EQUIP_ERR_OK)
                     continue;
@@ -3025,7 +3023,7 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
                     if (scoredCandidates.find(itemId) != scoredCandidates.end())
                         continue;
 
-                    if (sIndividualProgression && !sIndividualProgression->IsItemAllowedForProgression(bot, itemId))
+                    if (!IsItemAllowedForProgression(bot, itemId))
                         continue;
 
                     if (sPlayerbotAIConfig->limitGearExpansion &&
