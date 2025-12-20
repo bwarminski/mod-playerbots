@@ -159,6 +159,9 @@ void AutoMaintenanceOnLevelupAction::AutoUpgradeEquip()
     if (!sPlayerbotAIConfig->autoUpgradeEquip || !sRandomPlayerbotMgr->IsRandomBot(bot))
         return;
 
+    if (sPlayerbotAIConfig->IsXpUpgradeEnabled())
+        return;
+
     PlayerbotFactory factory(bot, bot->GetLevel());
 
     // Clean up old consumables before adding new ones
