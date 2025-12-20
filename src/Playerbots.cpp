@@ -270,17 +270,20 @@ public:
         if (!player)
             return;
 
-        if (player->GetSession() && player->GetSession()->IsBot() && sRandomPlayerbotMgr->IsRandomBot(player))
-        {
-            sRandomPlayerbotMgr->HandleXpGain(player, amount);
-        }
+        bool isRandomBot = player->GetSession() && player->GetSession()->IsBot() && sRandomPlayerbotMgr->IsRandomBot(player);
 
         // early return
         if (sPlayerbotAIConfig->randomBotXPRate == 1.0)
+        {
+            if (isRandomBot)
+            {
+                sRandomPlayerbotMgr->HandleXpGain(player, amount);
+            }
             return;
+        }
 
         // no XP multiplier, when player is no bot.
-        if (!player->GetSession()->IsBot() || !sRandomPlayerbotMgr->IsRandomBot(player))
+        if (!isRandomBot)
             return;
 
         // no XP multiplier, when bot is in a group with a real player.
@@ -296,6 +299,7 @@ public:
 
                 if (!member->GetSession()->IsBot())
                 {
+                    sRandomPlayerbotMgr->HandleXpGain(player, amount);
                     return;
                 }
             }
@@ -303,6 +307,7 @@ public:
 
         // otherwise apply bot XP multiplier.
         amount = static_cast<uint32>(std::round(static_cast<float>(amount) * sPlayerbotAIConfig->randomBotXPRate));
+        sRandomPlayerbotMgr->HandleXpGain(player, amount);
     }
 
     void OnPlayerLevelChanged(Player* player, uint8 oldLevel) override
