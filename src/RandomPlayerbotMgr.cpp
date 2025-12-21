@@ -3071,11 +3071,37 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
             }
         }
 
-        size_t lastIndex = weightedCandidates.size() - 1;
-        float targetIndex = percentile * static_cast<float>(lastIndex);
-        size_t chosenIndex = static_cast<size_t>(std::lround(targetIndex));
-        if (chosenIndex > lastIndex)
-            chosenIndex = lastIndex;
+        float totalWeight = 0.0f;
+        for (auto const& candidate : weightedCandidates)
+        {
+            if (candidate.second > 0.0f)
+                totalWeight += candidate.second;
+        }
+
+        size_t chosenIndex = 0;
+        if (totalWeight > 0.0f)
+        {
+            float targetWeight = percentile * totalWeight;
+            float cumulativeWeight = 0.0f;
+            for (size_t index = 0; index < weightedCandidates.size(); ++index)
+            {
+                float weight = weightedCandidates[index].second > 0.0f ? weightedCandidates[index].second : 0.0f;
+                cumulativeWeight += weight;
+                if (cumulativeWeight >= targetWeight)
+                {
+                    chosenIndex = index;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            size_t lastIndex = weightedCandidates.size() - 1;
+            float targetIndex = percentile * static_cast<float>(lastIndex);
+            chosenIndex = static_cast<size_t>(std::lround(targetIndex));
+            if (chosenIndex > lastIndex)
+                chosenIndex = lastIndex;
+        }
 
         uint32 chosenItemId = weightedCandidates[chosenIndex].first;
         float chosenScore = weightedCandidates[chosenIndex].second;
