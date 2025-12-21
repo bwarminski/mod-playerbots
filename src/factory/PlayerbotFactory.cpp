@@ -79,20 +79,6 @@ PlayerbotFactory::PlayerbotFactory(Player* bot, uint32 level, uint32 itemQuality
     }
 }
 
-bool PlayerbotFactory::IsItemBeyondExpansionLimit(uint32 level, uint32 itemId) // TODO: Seems like this should use progression data
-{
-    if (level <= 60 && itemId >= 23728)
-        return true;
-
-    if (level <= 70 && itemId >= 35570 && itemId != 36737 && itemId != 37739 &&
-        itemId != 37740)  // transition point from TBC -> WOTLK isn't as clear, and there are other wearable TBC items above 35570 but nothing of significance
-    {
-        return true;
-    }
-
-    return false;
-}
-
 void PlayerbotFactory::Init()
 {
     if (sPlayerbotAIConfig->randomBotPreQuests)

@@ -53,7 +53,6 @@ public:
     PlayerbotFactory(Player* bot, uint32 level, uint32 itemQuality = 0, uint32 gearScoreLimit = 0);
 
     static ObjectGuid GetRandomBot();
-    static bool IsItemBeyondExpansionLimit(uint32 level, uint32 itemId);
     static void Init();
     void Refresh();
     void Randomize(bool incremental);
