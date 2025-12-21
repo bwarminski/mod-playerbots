@@ -128,6 +128,7 @@ bool PlayerbotAIConfig::Initialize()
     xpUpgradeEnabled = sConfigMgr->GetOption<bool>("AiPlayerbot.XpUpgradeEnabled", false);
     xpUpgradeChunk = sConfigMgr->GetOption<uint32>("AiPlayerbot.XpUpgradeChunk", 7000);
     vendorSeedEnabled = sConfigMgr->GetOption<bool>("AiPlayerbot.VendorSeedEnabled", true);
+    upgradeLoggingEnabled = sConfigMgr->GetOption<bool>("AiPlayerbot.UpgradeLogging", false);
     progressionState = sConfigMgr->GetOption<uint8>("AiPlayerbot.ProgressionState", 0);
     biSWeeksAtEndgame = sConfigMgr->GetOption<uint32>("AiPlayerbot.BiSWeeksAtEndgame", 0);
 

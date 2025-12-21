@@ -761,6 +761,10 @@ AiPlayerbot.XpUpgradeChunk = 7000
 # Default: 1 (enabled)
 AiPlayerbot.VendorSeedEnabled = 1
 
+# Enable per-slot upgrade roll logging for xp-driven gear upgrades
+# Default: 0 (disabled)
+AiPlayerbot.UpgradeLogging = 0
+
 # Progression state applied to bots for progression-aware gear filters (PROGRESSION_START = 0)
 # Default: 0 (PROGRESSION_START)
 AiPlayerbot.ProgressionState = 0

@@ -2933,6 +2933,19 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
     if (!bot || !sPlayerbotAIConfig->IsXpUpgradeEnabled())
         return false;
 
+    bool logUpgradeRolls = sPlayerbotAIConfig->IsUpgradeLoggingEnabled();
+    auto getItemName = [](uint32 itemId) -> std::string
+    {
+        if (!itemId)
+            return std::string();
+
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+        if (!proto)
+            return std::string();
+
+        return proto->Name1;
+    };
+
     uint32 botGuid = bot->GetGUID().GetCounter();
     upgradePassCalls[botGuid]++;
 
@@ -3105,6 +3118,23 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
 
         uint32 chosenItemId = weightedCandidates[chosenIndex].first;
         float chosenScore = weightedCandidates[chosenIndex].second;
+
+        if (logUpgradeRolls)
+        {
+            std::string chosenName = getItemName(chosenItemId);
+            if (chosenName.empty())
+                chosenName = "unknown";
+
+            std::string vendorName = getItemName(vendorCandidate.first);
+            if (vendorName.empty())
+                vendorName = vendorCandidate.first ? "unknown" : "none";
+
+            float effectiveRoll = percentile * 100.0f;
+            LOG_INFO("playerbots",
+                "Upgrade roll bot={} slot={} reason={} roll={:.1f} pct={:.2f} current={:.2f} chosen={} \"{}\" score={:.2f} vendor={} \"{}\"",
+                bot->GetName(), slot, context.reason, effectiveRoll, percentile, currentScore, chosenItemId,
+                chosenName, chosenScore, vendorCandidate.first, vendorName);
+        }
 
         if (chosenScore > currentScore && EquipItemToSlot(bot, slot, chosenItemId))
         {

@@ -80,6 +80,7 @@ public:
     bool IsXpUpgradeEnabled() const { return xpUpgradeEnabled; }
     uint32 GetXpUpgradeChunk() const { return xpUpgradeChunk; }
     bool IsVendorSeedEnabled() const { return vendorSeedEnabled; }
+    bool IsUpgradeLoggingEnabled() const { return upgradeLoggingEnabled; }
     uint8 GetProgressionState() const { return progressionState; }
     uint32 GetBiSWeeksAtEndgame() const { return biSWeeksAtEndgame; }
 
@@ -133,6 +134,7 @@ public:
     bool xpUpgradeEnabled;
     uint32 xpUpgradeChunk;
     bool vendorSeedEnabled;
+    bool upgradeLoggingEnabled;
     uint8 progressionState;
     uint32 biSWeeksAtEndgame;
     float randomBotMinLevelChance, randomBotMaxLevelChance;
