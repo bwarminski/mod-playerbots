@@ -460,41 +460,6 @@ void RandomItemMgr::RebuildEquipmentCache()
     BuildEquipCacheNew();
 }
 
-uint32 RandomItemMgr::GetBestVendorItem(uint8 clazz, uint32 level, uint32 inventoryType)
-{
-    if (!vendorCacheBuilt)
-        BuildVendorEquipmentCache();
-
-    std::map<uint8, std::map<uint32, std::vector<VendorItemEntry>>>::const_iterator classCache =
-        vendorEquipmentCache.find(clazz);
-    if (classCache == vendorEquipmentCache.end())
-        return 0;
-
-    std::map<uint32, std::vector<VendorItemEntry>>::const_iterator slotCache = classCache->second.find(inventoryType);
-    if (slotCache == classCache->second.end())
-        return 0;
-
-    uint32 bestItemId = 0;
-    uint32 bestRequiredLevel = 0;
-    uint32 bestItemLevel = 0;
-
-    for (VendorItemEntry const& entry : slotCache->second)
-    {
-        if (entry.requiredLevel > level)
-            break;
-
-        if (!bestItemId || entry.requiredLevel > bestRequiredLevel ||
-            (entry.requiredLevel == bestRequiredLevel && entry.itemLevel > bestItemLevel))
-        {
-            bestItemId = entry.itemId;
-            bestRequiredLevel = entry.requiredLevel;
-            bestItemLevel = entry.itemLevel;
-        }
-    }
-
-    return bestItemId;
-}
-
 std::vector<uint32> RandomItemMgr::GetVendorItems(uint8 clazz, uint32 level, uint32 inventoryType)
 {
     if (!vendorCacheBuilt)
