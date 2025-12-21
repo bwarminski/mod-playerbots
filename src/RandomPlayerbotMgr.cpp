@@ -2958,12 +2958,6 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
         {
             for (uint32 candidate : sRandomItemMgr->GetVendorItems(bot->getClass(), maxLevelForPool, inventoryType))
             {
-                if (sPlayerbotAIConfig->limitGearExpansion &&
-                    PlayerbotFactory::IsItemBeyondExpansionLimit(maxLevelForPool, candidate))
-                {
-                    continue;
-                }
-
                 if (!IsItemAllowedForProgression(bot, candidate))
                 {
                     continue;
@@ -3025,12 +3019,6 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
 
                     if (!IsItemAllowedForProgression(bot, itemId))
                         continue;
-
-                    if (sPlayerbotAIConfig->limitGearExpansion &&
-                        PlayerbotFactory::IsItemBeyondExpansionLimit(maxLevelForPool, itemId))
-                    {
-                        continue;
-                    }
 
                     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
                     if (!proto || bot->CanUseItem(proto) != EQUIP_ERR_OK)

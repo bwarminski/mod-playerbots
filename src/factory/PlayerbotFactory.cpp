@@ -33,6 +33,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotDbStore.h"
 #include "Playerbots.h"
+#include "ProgressionItemRules.h"
 #include "QuestDef.h"
 #include "RandomItemMgr.h"
 #include "RandomPlayerbotFactory.h"
@@ -78,7 +79,7 @@ PlayerbotFactory::PlayerbotFactory(Player* bot, uint32 level, uint32 itemQuality
     }
 }
 
-bool PlayerbotFactory::IsItemBeyondExpansionLimit(uint32 level, uint32 itemId)
+bool PlayerbotFactory::IsItemBeyondExpansionLimit(uint32 level, uint32 itemId) // TODO: Seems like this should use progression data
 {
     if (level <= 60 && itemId >= 23728)
         return true;
@@ -1881,7 +1882,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
 
                         // disable next expansion gear
                         if (sPlayerbotAIConfig->limitGearExpansion &&
-                            IsItemBeyondExpansionLimit(bot->GetLevel(), itemId))  // transition point from TBC -> WOTLK isn't as clear, and there are other wearable TBC items above 35570 but nothing of significance
+                            !IsItemAllowedForProgression(bot, itemId))
                             continue;
 
                         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
@@ -3084,7 +3085,7 @@ void PlayerbotFactory::InitAmmo()
             continue;
 
         // disable next expansion ammo
-        if (sPlayerbotAIConfig->limitGearExpansion && IsItemBeyondExpansionLimit(bot->GetLevel(), tEntry))
+        if (sPlayerbotAIConfig->limitGearExpansion && !IsItemAllowedForProgression(bot, tEntry))
             continue;
 
         entry = tEntry;
