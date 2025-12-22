@@ -63,6 +63,13 @@
 namespace
 {
 char const* const XP_UPGRADE_EVENT = "xp_upgrade";
+char const* const UPGRADE_EPOCH_EVENT = "upgrade_epoch";
+char const* const UPGRADE_EPOCH_PROGRESSION_EVENT = "upgrade_epoch_progression";
+constexpr uint8 PROGRESSION_STATE_PRE_TBC = 8;
+constexpr uint8 PROGRESSION_STATE_TBC_TIER_5 = 13;
+constexpr uint8 PROGRESSION_LEVEL_CAP_VANILLA = 60;
+constexpr uint8 PROGRESSION_LEVEL_CAP_TBC = 70;
+constexpr uint32 PROGRESSION_STATE_SETTING = 0;
 
 bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
 {
@@ -109,6 +116,34 @@ bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
     }
 
     return false;
+}
+
+uint32 GetProgressionStateValue(Player* bot)
+{
+    if (!bot)
+        return 0;
+
+    return bot->GetPlayerSetting("mod-individual-progression", PROGRESSION_STATE_SETTING).value;
+}
+
+uint8 GetProgressionMaxLevel(Player* bot)
+{
+    uint32 maxLevel = sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL);
+    if (!bot)
+        return static_cast<uint8>(maxLevel);
+
+    uint32 progressionState = GetProgressionStateValue(bot);
+    if (progressionState < PROGRESSION_STATE_PRE_TBC)
+    {
+        return static_cast<uint8>(std::min<uint32>(maxLevel, PROGRESSION_LEVEL_CAP_VANILLA));
+    }
+
+    if (progressionState < PROGRESSION_STATE_TBC_TIER_5)
+    {
+        return static_cast<uint8>(std::min<uint32>(maxLevel, PROGRESSION_LEVEL_CAP_TBC));
+    }
+
+    return static_cast<uint8>(maxLevel);
 }
 }
 
@@ -2921,6 +2956,66 @@ void RandomPlayerbotMgr::HandleBotLevelChange(Player* bot, uint8 oldLevel, uint8
         return;
 
     RunGearUpgradePass(bot, UpgradeContext{"level-up", std::nullopt, true, newLevel});
+}
+
+void RandomPlayerbotMgr::HandleEndgameEpochUpgradePasses(uint32 currentEpoch)
+{
+    if (!sPlayerbotAIConfig->IsXpUpgradeEnabled())
+        return;
+
+    for (ObjectGuid::LowType botGuid : currentBots)
+    {
+        Player* bot = GetPlayerBot(botGuid);
+        if (!bot)
+            continue;
+
+        auto& events = eventCache[botGuid];
+        auto getCachedValue = [&](std::string const& eventName) -> uint32
+        {
+            if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+                return events[eventName].value;
+
+            return GetValue(botGuid, eventName);
+        };
+        auto setCachedValue = [&](std::string const& eventName, uint32 value)
+        {
+            if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+            {
+                CachedEvent& cached = events[eventName];
+                cached.value = value;
+                cached.lastChangeTime = static_cast<uint32>(time(nullptr));
+                cached.validIn = sPlayerbotAIConfig->maxRandomBotInWorldTime;
+                cached.data.clear();
+                return;
+            }
+
+            SetValue(botGuid, eventName, value);
+        };
+
+        uint32 progressionState = GetProgressionStateValue(bot);
+        uint32 storedProgressionState = getCachedValue(UPGRADE_EPOCH_PROGRESSION_EVENT);
+        if (storedProgressionState != progressionState)
+        {
+            setCachedValue(UPGRADE_EPOCH_PROGRESSION_EVENT, progressionState);
+            setCachedValue(UPGRADE_EPOCH_EVENT, 0);
+        }
+
+        uint8 maxLevel = GetProgressionMaxLevel(bot);
+        if (!maxLevel || bot->GetLevel() < maxLevel)
+            continue;
+
+        uint32 lastEpoch = getCachedValue(UPGRADE_EPOCH_EVENT);
+        if (currentEpoch <= lastEpoch)
+            continue;
+
+        uint32 delta = currentEpoch - lastEpoch;
+        for (uint32 pass = 0; pass < delta; ++pass)
+        {
+            RunGearUpgradePass(bot, UpgradeContext{"endgame-epoch", std::nullopt, true, std::nullopt});
+        }
+
+        setCachedValue(UPGRADE_EPOCH_EVENT, currentEpoch);
+    }
 }
 
 bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot)

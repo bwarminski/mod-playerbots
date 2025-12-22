@@ -164,6 +164,7 @@ public:
     bool RunGearUpgradePass(Player* bot, UpgradeContext const& context);
     void ApplyLevelBasedUpgradeProgress(Player* bot);
     void ApplyBracketLevelReset(Player* bot, uint8 newLevel);
+    void HandleEndgameEpochUpgradePasses(uint32 currentEpoch);
     uint32 GetUpgradePassCallCount(uint32 bot) const;
     void SetItemScoreProvider(std::shared_ptr<ItemScoreProvider> provider);
     uint32 GetValue(Player* bot, std::string const& type);

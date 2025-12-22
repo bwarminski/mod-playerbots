@@ -657,6 +657,8 @@ bool PlayerbotAIConfig::Initialize()
 
     selfBotLevel = sConfigMgr->GetOption<int32>("AiPlayerbot.SelfBotLevel", 1);
 
+    sRandomPlayerbotMgr->HandleEndgameEpochUpgradePasses(biSWeeksAtEndgame);
+
     if (skipInitialSetup)
     {
         return true;
