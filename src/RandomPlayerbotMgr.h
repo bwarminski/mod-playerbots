@@ -11,7 +11,6 @@
 #include "NewRpgInfo.h"
 #include "ObjectGuid.h"
 #include "PlayerbotMgr.h"
-#include <memory>
 #include <optional>
 #include "GameTime.h"
 
@@ -57,7 +56,7 @@ public:
     virtual float GetScore(Player* bot, uint32 itemId, int32 randomPropertyId) = 0;
 };
 
-struct CachedEvent
+class CachedEvent
 {
     uint32 value = 0;
     uint32 lastChangeTime = 0;
@@ -225,7 +224,6 @@ protected:
     void OnBotLoginInternal(Player* const bot) override;
 
 private:
-    class ItemScoreLookup;
     friend class XpTrackingTest_Accessor;
     friend class XpBackfillTest_Accessor;
     friend class XpHookTest_Accessor;
@@ -242,7 +240,6 @@ private:
     uint32 SetEventValue(uint32 bot, std::string const& event, uint32 value, uint32 validIn,
                          std::string const& data = "");
     static size_t SelectWeightedCandidateIndex(std::vector<float> const& cumulativeWeights, float targetWeight);
-    float GetItemScore(Player* bot, uint32 itemId, int32 randomPropertyId);
     void GetBots();
     std::vector<uint32> GetBgBots(uint32 bracket);
     time_t BgCheckTimer;
@@ -270,8 +267,6 @@ private:
     uint32 playersLevel;
     std::map<uint32, uint32> upgradePassCalls;
     void TriggerUpgradePass(Player* bot, std::string const& reason);
-    std::shared_ptr<ItemScoreProvider> itemScoreProvider;
-    std::unique_ptr<ItemScoreLookup> itemScoreLookup;
 
     // Account lists
     std::vector<uint32> rndBotTypeAccounts;             // Accounts marked as RNDbot (type 1)
