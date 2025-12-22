@@ -64,6 +64,21 @@ namespace
 {
 char const* const XP_UPGRADE_EVENT = "xp_upgrade";
 
+class StatsWeightScoreProvider : public ItemScoreProvider
+{
+public:
+    float GetScore(Player* bot, uint32 itemId, int32 randomPropertyId) override
+    {
+        if (!bot)
+        {
+            return -1.0f;
+        }
+
+        StatsWeightCalculator calculator(bot);
+        return calculator.CalculateItem(itemId, randomPropertyId);
+    }
+};
+
 bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
 {
     if (!bot)
@@ -111,6 +126,103 @@ bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
     return false;
 }
 }
+
+class RandomPlayerbotMgr::ItemScoreLookup
+{
+public:
+    float GetScore(Player* bot, uint32 itemId, int32 randomPropertyId, ItemScoreProvider& provider)
+    {
+        BotScoreKey botKey = BuildBotScoreKey(bot);
+        ItemScoreKey itemKey{itemId, randomPropertyId};
+
+        auto& itemScores = scores[botKey];
+        auto it = itemScores.find(itemKey);
+        if (it != itemScores.end())
+        {
+            return it->second;
+        }
+
+        float score = provider.GetScore(bot, itemId, randomPropertyId);
+        itemScores[itemKey] = score;
+        return score;
+    }
+
+    void Clear()
+    {
+        scores.clear();
+    }
+
+private:
+    struct BotScoreKey
+    {
+        uint8 cls;
+        uint8 level;
+        uint8 progressionState;
+        int specTab;
+
+        bool operator==(BotScoreKey const& other) const
+        {
+            return cls == other.cls &&
+                level == other.level &&
+                progressionState == other.progressionState &&
+                specTab == other.specTab;
+        }
+    };
+
+    struct ItemScoreKey
+    {
+        uint32 itemId;
+        int32 randomPropertyId;
+
+        bool operator==(ItemScoreKey const& other) const
+        {
+            return itemId == other.itemId && randomPropertyId == other.randomPropertyId;
+        }
+    };
+
+    struct BotScoreKeyHash
+    {
+        size_t operator()(BotScoreKey const& key) const
+        {
+            size_t seed = 0;
+            seed ^= std::hash<uint8>{}(key.cls) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            seed ^= std::hash<uint8>{}(key.level) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            seed ^= std::hash<uint8>{}(key.progressionState) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            seed ^= std::hash<int>{}(key.specTab) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            return seed;
+        }
+    };
+
+    struct ItemScoreKeyHash
+    {
+        size_t operator()(ItemScoreKey const& key) const
+        {
+            size_t seed = 0;
+            seed ^= std::hash<uint32>{}(key.itemId) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            seed ^= std::hash<int32>{}(key.randomPropertyId) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            return seed;
+        }
+    };
+
+    static BotScoreKey BuildBotScoreKey(Player* bot)
+    {
+        uint8 progressionState = 0;
+        if (bot)
+        {
+            constexpr uint32 progressionStateSetting = 0;
+            progressionState = bot->GetPlayerSetting("mod-individual-progression", progressionStateSetting).value;
+        }
+
+        return BotScoreKey{
+            bot ? bot->getClass() : 0,
+            bot ? bot->GetLevel() : 0,
+            progressionState,
+            bot ? AiFactory::GetPlayerSpecTab(bot) : 0
+        };
+    }
+
+    std::unordered_map<BotScoreKey, std::unordered_map<ItemScoreKey, float, ItemScoreKeyHash>, BotScoreKeyHash> scores;
+};
 
 struct GuidClassRaceInfo
 {
@@ -276,6 +388,8 @@ botPIDImpl::~botPIDImpl() {}
 
 RandomPlayerbotMgr::RandomPlayerbotMgr() : PlayerbotHolder(), processTicks(0)
 {
+    itemScoreProvider = std::make_shared<StatsWeightScoreProvider>();
+    itemScoreLookup = std::make_unique<ItemScoreLookup>();
     playersLevel = sPlayerbotAIConfig->randombotStartingLevel;
 
     if (sPlayerbotAIConfig->enabled || sPlayerbotAIConfig->randomBotAutologin)
@@ -305,6 +419,41 @@ RandomPlayerbotMgr::RandomPlayerbotMgr() : PlayerbotHolder(), processTicks(0)
 RandomPlayerbotMgr::~RandomPlayerbotMgr() {}
 
 uint32 RandomPlayerbotMgr::GetMaxAllowedBotCount() { return GetEventValue(0, "bot_count"); }
+
+void RandomPlayerbotMgr::SetItemScoreProvider(std::shared_ptr<ItemScoreProvider> provider)
+{
+    itemScoreProvider = provider ? std::move(provider) : std::make_shared<StatsWeightScoreProvider>();
+    if (itemScoreLookup)
+    {
+        itemScoreLookup->Clear();
+    }
+}
+
+float RandomPlayerbotMgr::GetItemScore(Player* bot, uint32 itemId, int32 randomPropertyId)
+{
+    if (!itemScoreProvider)
+    {
+        itemScoreProvider = std::make_shared<StatsWeightScoreProvider>();
+    }
+    if (!itemScoreLookup)
+    {
+        itemScoreLookup = std::make_unique<ItemScoreLookup>();
+    }
+
+    float score = itemScoreLookup->GetScore(bot, itemId, randomPropertyId, *itemScoreProvider);
+    if (!std::isfinite(score) || score <= 0.0f)
+    {
+        if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId))
+        {
+            score = static_cast<float>(proto->ItemLevel);
+        }
+        else
+        {
+            score = -1.0f;
+        }
+    }
+    return score;
+}
 
 void RandomPlayerbotMgr::LogPlayerLocation()
 {
@@ -2928,6 +3077,18 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot)
     return RunGearUpgradePass(bot, UpgradeContext());
 }
 
+size_t RandomPlayerbotMgr::SelectWeightedCandidateIndex(std::vector<float> const& cumulativeWeights, float targetWeight)
+{
+    if (cumulativeWeights.empty())
+        return 0;
+
+    auto it = std::lower_bound(cumulativeWeights.begin(), cumulativeWeights.end(), targetWeight);
+    if (it == cumulativeWeights.end())
+        return cumulativeWeights.size() - 1;
+
+    return static_cast<size_t>(std::distance(cumulativeWeights.begin(), it));
+}
+
 bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& context)
 {
     if (!bot || !sPlayerbotAIConfig->IsXpUpgradeEnabled())
@@ -2955,7 +3116,6 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
     if (!maxLevelForPool)
         maxLevelForPool = 1;
 
-    StatsWeightCalculator calculator(bot);
     bool upgraded = false;
 
     auto selectVendorCandidate = [&](uint8 slot) -> std::pair<uint32, float>
@@ -2980,9 +3140,7 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
                 if (!vendorProto || bot->CanUseItem(vendorProto) != EQUIP_ERR_OK)
                     continue;
 
-                float score = calculator.CalculateItem(candidate);
-                if (!std::isfinite(score) || score <= 0.0f)
-                    score = static_cast<float>(vendorProto->ItemLevel);
+                float score = GetItemScore(bot, candidate, 0);
                 if (score > bestVendorScore ||
                     (score == bestVendorScore &&
                         (vendorProto->RequiredLevel > bestRequiredLevel ||
@@ -3005,10 +3163,8 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
             continue;
 
         Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
-        float currentScore = current ? calculator.CalculateItem(current->GetEntry(), current->GetItemRandomPropertyId())
+        float currentScore = current ? GetItemScore(bot, current->GetEntry(), current->GetItemRandomPropertyId())
                                      : -1.0f;
-        if (!std::isfinite(currentScore))
-            currentScore = -1.0f;
 
         auto vendorCandidate = selectVendorCandidate(slot);
         if (vendorCandidate.first && vendorCandidate.second > currentScore)
@@ -3040,9 +3196,7 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
                     if (proto->Class != ITEM_CLASS_WEAPON && proto->Class != ITEM_CLASS_ARMOR)
                         continue;
 
-                    float score = calculator.CalculateItem(itemId);
-                    if (!std::isfinite(score) || score <= 0.0f)
-                        score = static_cast<float>(proto->ItemLevel);
+                    float score = GetItemScore(bot, itemId, 0);
 
                     scoredCandidates[itemId] = score;
                 }
@@ -3085,27 +3239,20 @@ bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& c
         }
 
         float totalWeight = 0.0f;
+        std::vector<float> cumulativeWeights;
+        cumulativeWeights.reserve(weightedCandidates.size());
         for (auto const& candidate : weightedCandidates)
         {
-            if (candidate.second > 0.0f)
-                totalWeight += candidate.second;
+            float weight = candidate.second > 0.0f ? candidate.second : 0.0f;
+            totalWeight += weight;
+            cumulativeWeights.push_back(totalWeight);
         }
 
         size_t chosenIndex = 0;
         if (totalWeight > 0.0f)
         {
             float targetWeight = percentile * totalWeight;
-            float cumulativeWeight = 0.0f;
-            for (size_t index = 0; index < weightedCandidates.size(); ++index)
-            {
-                float weight = weightedCandidates[index].second > 0.0f ? weightedCandidates[index].second : 0.0f;
-                cumulativeWeight += weight;
-                if (cumulativeWeight >= targetWeight)
-                {
-                    chosenIndex = index;
-                    break;
-                }
-            }
+            chosenIndex = SelectWeightedCandidateIndex(cumulativeWeights, targetWeight);
         }
         else
         {

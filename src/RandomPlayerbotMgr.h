@@ -11,6 +11,7 @@
 #include "NewRpgInfo.h"
 #include "ObjectGuid.h"
 #include "PlayerbotMgr.h"
+#include <memory>
 #include <optional>
 #include "GameTime.h"
 
@@ -48,6 +49,13 @@ struct BattlegroundInfo
 class ChatHandler;
 class PerformanceMonitorOperation;
 class WorldLocation;
+
+class ItemScoreProvider
+{
+public:
+    virtual ~ItemScoreProvider() = default;
+    virtual float GetScore(Player* bot, uint32 itemId, int32 randomPropertyId) = 0;
+};
 
 struct CachedEvent
 {
@@ -158,6 +166,7 @@ public:
     void ApplyLevelBasedUpgradeProgress(Player* bot);
     void ApplyBracketLevelReset(Player* bot, uint8 newLevel);
     uint32 GetUpgradePassCallCount(uint32 bot) const;
+    void SetItemScoreProvider(std::shared_ptr<ItemScoreProvider> provider);
     uint32 GetValue(Player* bot, std::string const& type);
     uint32 GetValue(uint32 bot, std::string const& type);
     std::string GetData(uint32 bot, std::string const& type);
@@ -216,9 +225,11 @@ protected:
     void OnBotLoginInternal(Player* const bot) override;
 
 private:
+    class ItemScoreLookup;
     friend class XpTrackingTest_Accessor;
     friend class XpBackfillTest_Accessor;
     friend class XpHookTest_Accessor;
+    friend class UpgradeLotteryTest_Accessor;
     // pid values are set in constructor
     botPID pid = botPID(1, 50, -50, 0, 0, 0);
     float activityMod = 0.25;
@@ -230,6 +241,8 @@ private:
     std::string GetEventData(uint32 bot, std::string const& event);
     uint32 SetEventValue(uint32 bot, std::string const& event, uint32 value, uint32 validIn,
                          std::string const& data = "");
+    static size_t SelectWeightedCandidateIndex(std::vector<float> const& cumulativeWeights, float targetWeight);
+    float GetItemScore(Player* bot, uint32 itemId, int32 randomPropertyId);
     void GetBots();
     std::vector<uint32> GetBgBots(uint32 bracket);
     time_t BgCheckTimer;
@@ -257,6 +270,8 @@ private:
     uint32 playersLevel;
     std::map<uint32, uint32> upgradePassCalls;
     void TriggerUpgradePass(Player* bot, std::string const& reason);
+    std::shared_ptr<ItemScoreProvider> itemScoreProvider;
+    std::unique_ptr<ItemScoreLookup> itemScoreLookup;
 
     // Account lists
     std::vector<uint32> rndBotTypeAccounts;             // Accounts marked as RNDbot (type 1)
