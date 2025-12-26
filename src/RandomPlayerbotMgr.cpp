@@ -3043,10 +3043,17 @@ size_t RandomPlayerbotMgr::SelectWeightedCandidateIndex(std::vector<float> const
         return 0;
 
     auto it = std::lower_bound(cumulativeWeights.begin(), cumulativeWeights.end(), targetWeight);
+    if (it == cumulativeWeights.begin())
+        return 0;
     if (it == cumulativeWeights.end())
         return cumulativeWeights.size() - 1;
 
-    return static_cast<size_t>(std::distance(cumulativeWeights.begin(), it));
+    size_t upperIndex = static_cast<size_t>(std::distance(cumulativeWeights.begin(), it));
+    size_t lowerIndex = upperIndex - 1;
+    float upperDistance = std::fabs(cumulativeWeights[upperIndex] - targetWeight);
+    float lowerDistance = std::fabs(cumulativeWeights[lowerIndex] - targetWeight);
+
+    return lowerDistance <= upperDistance ? lowerIndex : upperIndex;
 }
 
 bool RandomPlayerbotMgr::RunGearUpgradePass(Player* bot, UpgradeContext const& context)
