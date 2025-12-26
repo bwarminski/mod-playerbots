@@ -56,7 +56,7 @@ public:
     virtual float GetScore(Player* bot, uint32 itemId, int32 randomPropertyId) = 0;
 };
 
-class CachedEvent
+struct CachedEvent
 {
     uint32 value = 0;
     uint32 lastChangeTime = 0;

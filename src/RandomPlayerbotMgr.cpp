@@ -2893,9 +2893,9 @@ void RandomPlayerbotMgr::AddXpForUpgrade(uint32 bot, uint32 amount)
         return;
 
     auto& events = eventCache[bot];
-    if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+    if (!events.events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
     {
-        CachedEvent& cached = events[XP_UPGRADE_EVENT];
+        CachedEvent& cached = events.events[XP_UPGRADE_EVENT];
         cached.value += amount;
         return;
     }
@@ -2907,9 +2907,9 @@ void RandomPlayerbotMgr::AddXpForUpgrade(uint32 bot, uint32 amount)
 void RandomPlayerbotMgr::ConsumeXpForUpgrade(uint32 bot, uint32 amount)
 {
     auto& events = eventCache[bot];
-    if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+    if (!events.events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
     {
-        CachedEvent& cached = events[XP_UPGRADE_EVENT];
+        CachedEvent& cached = events.events[XP_UPGRADE_EVENT];
         cached.value = amount >= cached.value ? 0 : (cached.value - amount);
         return;
     }
@@ -2922,9 +2922,9 @@ void RandomPlayerbotMgr::ConsumeXpForUpgrade(uint32 bot, uint32 amount)
 void RandomPlayerbotMgr::ResetXpForUpgrade(uint32 bot)
 {
     auto& events = eventCache[bot];
-    if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+    if (!events.events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
     {
-        events[XP_UPGRADE_EVENT] = CachedEvent();
+        events.events[XP_UPGRADE_EVENT] = CachedEvent();
         return;
     }
 
@@ -2986,16 +2986,16 @@ void RandomPlayerbotMgr::HandleEndgameEpochUpgradePasses(uint32 currentEpoch)
         auto& events = eventCache[botGuid];
         auto getCachedValue = [&](std::string const& eventName) -> uint32
         {
-            if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
-                return events[eventName].value;
+            if (!events.events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+                return events.events[eventName].value;
 
             return GetValue(botGuid, eventName);
         };
         auto setCachedValue = [&](std::string const& eventName, uint32 value)
         {
-            if (!events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
+            if (!events.events.empty() || !PlayerbotsDatabase.GetConnectionInfo())
             {
-                CachedEvent& cached = events[eventName];
+                CachedEvent& cached = events.events[eventName];
                 cached.value = value;
                 cached.lastChangeTime = static_cast<uint32>(time(nullptr));
                 cached.validIn = sPlayerbotAIConfig->maxRandomBotInWorldTime;
@@ -3317,7 +3317,7 @@ void RandomPlayerbotMgr::ApplyLevelBasedUpgradeProgress(Player* bot)
     }
 
     uint32 remainder = totalXp % chunkSize;
-    eventCache[botGuid][XP_UPGRADE_EVENT] = CachedEvent(
+    eventCache[botGuid].events[XP_UPGRADE_EVENT] = CachedEvent(
         remainder, static_cast<uint32>(time(nullptr)), sPlayerbotAIConfig->maxRandomBotInWorldTime, "");
 }
 
