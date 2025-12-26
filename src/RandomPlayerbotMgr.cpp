@@ -79,6 +79,13 @@ bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
     uint16 dest = 0;
     if (bot->CanEquipNewItem(slot, dest, itemId, true) != EQUIP_ERR_OK)
     {
+        if (bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+        {
+            LOG_DEBUG("playerbots", "Skip forced equip: slot {} already occupied for bot {}", slot,
+                bot->GetGUID().ToString());
+            return false;
+        }
+
         if (Item* forced = Item::CreateItem(itemId, 1, bot))
         {
             bot->QuickEquipItem(((INVENTORY_SLOT_BAG_0 << 8) | slot), forced);
@@ -106,6 +113,13 @@ bool EquipItemToSlot(Player* bot, uint8 slot, uint32 itemId)
     {
         bot->AutoUnequipOffhandIfNeed();
         return true;
+    }
+
+    if (bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+    {
+        LOG_DEBUG("playerbots", "Skip forced equip: slot {} already occupied for bot {}", slot,
+            bot->GetGUID().ToString());
+        return false;
     }
 
     if (Item* forced = Item::CreateItem(itemId, 1, bot))
